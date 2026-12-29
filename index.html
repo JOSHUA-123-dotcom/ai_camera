@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Camera</title>
+<style>
+  body{font-family:sans-serif;text-align:center;margin:0;padding:16px}
+  video,img{width:100%;max-width:640px;border-radius:12px}
+  button{font-size:18px;padding:12px 28px;margin:12px}
+</style>
+</head>
+<body>
+<h1>AI Camera</h1>
+<video id="video" autoplay playsinline muted></video><br>
+<button id="snap">Capture</button>
+<p id="status"></p>
+<img id="result" alt="Enhanced photo appears here" hidden><br>
+<a id="save" download="photo.png" hidden>Save photo</a>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@upscalerjs/default-model@1.0.0-beta.17/dist/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/upscaler@1.0.0-beta.19/dist/browser/umd/upscaler.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+  .then(stream => $("video").srcObject = stream)
+  .catch(err => $("status").textContent = "Camera error: " + err.message);
+
+// Makes colors richer and contrast a bit stronger
+function colorBoost(ctx, w, h) {
+  const image = ctx.getImageData(0, 0, w, h);
+  const d = image.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const gray = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+    for (let c = 0; c < 3; c++) {
+      const saturated = gray + (d[i+c] - gray) * 1.25;
+      d[i+c] = (saturated - 128) * 1.08 + 128;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+$("snap").onclick = async () => {
+  const video = $("video");
+  if (!video.videoWidth) return;
+  $("snap").disabled = true;
+  $("status").textContent = "Enhancing, please wait...";
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.min(640, video.videoWidth);
+    canvas.height = Math.round(video.videoHeight * canvas.width / video.videoWidth);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    colorBoost(ctx, canvas.width, canvas.height);
+
+    const upscaler = new Upscaler({ model: DefaultUpscalerModel });
+    const result = await upscaler.upscale(canvas, { patchSize: 64, padding: 4 });
+    $("result").src = $("save").href = result;
+    $("result").hidden = $("save").hidden = false;
+    $("status").textContent = "Done!";
+  } catch (err) {
+    $("status").textContent = "Enhance failed: " + err.message;
+  }
+  $("snap").disabled = false;
+};
+</script>
+</body>
+</html>
